@@ -1,0 +1,32 @@
+name: Arabic transcription quality
+on:
+  push:
+    branches: ['feature/whisper-ai']
+  workflow_dispatch:
+jobs:
+  arabic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [tiny, base, small]
+    env:
+      MODEL: ${{ matrix.model }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y espeak-ng
+          espeak-ng -v ar -s 125 -w /tmp/arabic.wav "السلام عليكم هذا اختبار لتحويل الصوت إلى نص باللغة العربية"
+      - run: |
+          python3 -m http.server 8080 --bind 127.0.0.1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/ >/dev/null && break; sleep 1; done
+          node tests/arabic-quality.cjs
