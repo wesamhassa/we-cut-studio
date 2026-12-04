@@ -2,16 +2,16 @@ name: Human Arabic transcription
 on:
   push:
     branches: ['feature/whisper-ai']
-    paths: ['tests/fixtures/khutba_1.mp3', 'tests/fixtures/arabic-human-sample.mp3', 'tests/fixtures/arabic-human-reference.txt', 'tests/arabic-human.cjs', '.github/workflows/arabic-human.yml']
+    paths: ['tests/fixtures/khutba_1.mp3', 'tests/fixtures/arabic-human-sample.mp3', 'tests/fixtures/khutba_1-first30-reference.txt', 'tests/arabic-human.cjs', 'whisper-worker.js', 'index.html', '.github/workflows/arabic-human.yml']
   workflow_dispatch:
 jobs:
   arabic:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
-        model: [tiny, base, small]
+        model: [tiny, base, small, medium]
     env:
       MODEL: ${{ matrix.model }}
     steps:
@@ -31,5 +31,5 @@ jobs:
           trap 'kill "$server"' EXIT
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/ >/dev/null && break; sleep 1; done
           export AUDIO_FILE=/tmp/arabic-human.wav
-          if test -s tests/fixtures/arabic-human-reference.txt; then export REFERENCE_FILE=tests/fixtures/arabic-human-reference.txt; fi
+          if test -s tests/fixtures/khutba_1-first30-reference.txt; then export REFERENCE_FILE=tests/fixtures/khutba_1-first30-reference.txt; fi
           node tests/arabic-human.cjs
