@@ -7,11 +7,11 @@ on:
 jobs:
   arabic:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        model: [tiny, base, small, medium]
+        model: [tiny, base, small, medium, turbo]
         enhance: ['0', '1']
     env:
       MODEL: ${{ matrix.model }}
