@@ -2,12 +2,12 @@ name: Arabic Pro VAD comparison
 on:
   push:
     branches: ['feature/arabic-pro-vad']
-    paths: ['tests/fixtures/khutba_1.mp3', 'tests/fixtures/arabic-human-sample.mp3', 'tests/fixtures/khutba_1-first30-reference.txt', 'tests/arabic-human.cjs', 'whisper-worker.js', 'index.html', '.github/workflows/arabic-human.yml']
+    paths: ['tests/fixtures/khutba_1.mp3', 'tests/fixtures/arabic-human-sample.mp3', 'tests/fixtures/khutba_1-first30-reference.txt', 'tests/arabic-human.cjs', 'whisper-worker.js', 'index.html', '.github/workflows/arabic-pro-vad.yml']
   workflow_dispatch:
 jobs:
   arabic:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -16,6 +16,8 @@ jobs:
     env:
       MODEL: ${{ matrix.model }}
       VAD: ${{ matrix.vad }}
+      TIMEOUT_MS: '2700000'
+      EXPECT_SECONDS: '150'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -1,7 +1,7 @@
 name: Whisper checks
 on:
   push:
-    branches: ['feature/whisper-ai']
+    branches: ['feature/whisper-ai', 'feature/arabic-pro-vad']
   pull_request:
 jobs:
   check:
