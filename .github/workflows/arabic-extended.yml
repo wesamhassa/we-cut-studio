@@ -1,0 +1,46 @@
+name: Extended Arabic transcription
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feature/whisper-ai']
+    paths: ['.github/workflows/arabic-extended.yml']
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {model: turbo, device: webgpu, sample: short}
+          - {model: small, device: wasm, sample: full}
+          - {model: tiny, device: wasm, sample: short}
+    env:
+      MODEL: ${{ matrix.model }}
+      DEVICE: ${{ matrix.device }}
+      RETRY: ${{ matrix.model == 'tiny' && '1' || '0' }}
+      ENHANCE: ${{ matrix.model == 'tiny' && '1' || '0' }}
+      TIMEOUT_MS: '3000000'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          if [ "${{ matrix.sample }}" = full ]; then
+            ffmpeg -nostdin -y -i tests/fixtures/khutba_1.mp3 -ac 1 -ar 16000 /tmp/arabic-human.wav
+          else
+            ffmpeg -nostdin -y -i tests/fixtures/khutba_1.mp3 -t 30 -ac 1 -ar 16000 /tmp/arabic-human.wav
+          fi
+      - run: |
+          python3 -m http.server 8080 --bind 127.0.0.1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/ >/dev/null && break; sleep 1; done
+          export AUDIO_FILE=/tmp/arabic-human.wav
+          if [ "${{ matrix.sample }}" = short ] && test -s tests/fixtures/khutba_1-first30-reference.txt; then export REFERENCE_FILE=tests/fixtures/khutba_1-first30-reference.txt; fi
+          node tests/arabic-human.cjs
