@@ -2,7 +2,7 @@ name: Human Arabic transcription
 on:
   push:
     branches: ['feature/whisper-ai']
-    paths: ['tests/fixtures/arabic-human-sample.mp3', 'tests/fixtures/arabic-human-reference.txt', 'tests/arabic-human.cjs', '.github/workflows/arabic-human.yml']
+    paths: ['tests/fixtures/khutba_1.mp3', 'tests/fixtures/arabic-human-sample.mp3', 'tests/fixtures/arabic-human-reference.txt', 'tests/arabic-human.cjs', '.github/workflows/arabic-human.yml']
   workflow_dispatch:
 jobs:
   arabic:
@@ -21,12 +21,15 @@ jobs:
           node-version: '22'
       - run: npm install --no-save playwright@1.51.1
       - run: npx playwright install --with-deps chromium
-      - run: test -s tests/fixtures/arabic-human-sample.mp3
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          ffmpeg -nostdin -y -i tests/fixtures/khutba_1.mp3 -t 30 -ac 1 -ar 16000 /tmp/arabic-human.wav
       - run: |
           python3 -m http.server 8080 --bind 127.0.0.1 &
           server=$!
           trap 'kill "$server"' EXIT
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/ >/dev/null && break; sleep 1; done
-          export AUDIO_FILE=tests/fixtures/arabic-human-sample.mp3
+          export AUDIO_FILE=/tmp/arabic-human.wav
           if test -s tests/fixtures/arabic-human-reference.txt; then export REFERENCE_FILE=tests/fixtures/arabic-human-reference.txt; fi
           node tests/arabic-human.cjs
