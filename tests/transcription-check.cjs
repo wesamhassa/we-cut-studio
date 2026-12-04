@@ -1,0 +1,21 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{const browser=await chromium.launch({headless:true});try{
+ const page=await browser.newPage();page.on('pageerror',e=>console.error(e.message));
+ await page.goto('http://127.0.0.1:8080');
+ await page.getByRole('button',{name:'الذكاء الاصطناعي',exact:true}).click();
+ await page.locator('#aiSource').selectOption('file');
+ await page.locator('#aiLang').selectOption('english');
+ await page.locator('#aiModel').selectOption('tiny');
+ await page.locator('#aiFile').setInputFiles('/tmp/whisper-speech.wav');
+ await page.locator('#aiRun').click();
+ await page.waitForFunction(()=>!document.getElementById('aiRun').disabled,{},{timeout:480000});
+ const status=await page.locator('#aiStatus').textContent();
+ const text=await page.locator('#aiText').inputValue();
+ assert.equal(status,'اكتمل التفريغ');
+ assert.match(text,/hello|world/i);
+ const download=page.waitForEvent('download');
+ await page.locator('#aiSrt').click();
+ const file=await download;assert.equal(file.suggestedFilename(),'we-cut-subtitles.srt');
+ console.log('Real transcription:',text);
+ }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});

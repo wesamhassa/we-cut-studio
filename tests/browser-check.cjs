@@ -1,0 +1,48 @@
+const { chromium } = require('playwright');
+const assert = require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({headless:true});
+ try{
+ const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto('http://127.0.0.1:8080');
+ await page.getByRole('button',{name:'الذكاء الاصطناعي',exact:true}).click();
+ await page.locator('#aiRun').waitFor({state:'visible'});
+ assert.equal(await page.locator('#aiDevice').inputValue(),'wasm');
+ assert.equal(await page.locator('#aiRetry').isChecked(),false);
+ assert.equal(await page.locator('#aiKeep').isChecked(),false);
+ await page.locator('#aiCloud summary').click();
+ assert.equal(await page.locator('#cloudLogin').isVisible(),true);
+ await page.locator('#cloudRefresh').click();
+ assert.match(await page.locator('#cloudStatus').textContent(),/سجل الدخول/);
+ await page.locator('#aiCloud summary').click();
+ await page.evaluate(()=>localStorage.setItem('we-cut-ai-recovery-v1',JSON.stringify({version:1,text:'نص اختبار',rawText:'نص خام',chunks:[],complete:false})));
+ await page.locator('#aiRecover').click();
+ assert.equal(await page.locator('#aiText').inputValue(),'نص اختبار');
+ assert.equal(await page.locator('#aiResume').isVisible(),true);
+ const validated=await page.evaluate(()=>{const identity={hash:'test',settings:{model:'base'}};const snapshot={version:2,identity,processedSamples:16000,totalSamples:32000,text:'نص',rawText:'نص',chunks:[],warnings:[],complete:false};let rejected=false;try{aiValidateResume(snapshot,{...identity,hash:'other'},32000)}catch(e){rejected=true}return rejected&&aiValidateResume(snapshot,identity,32000)===snapshot});assert.equal(validated,true);
+ await page.locator('#aiForget').click();
+ assert.equal(await page.evaluate(()=>localStorage.getItem('we-cut-ai-recovery-v1')),null);
+ assert.deepEqual(await page.locator('#aiModel option').evaluateAll(options=>options.map(o=>o.value)),['tiny','base','small','medium','turbo']);
+ assert.equal(await page.locator('#aiModel').inputValue(),'base');
+ await page.locator('#aiModel').selectOption('turbo');
+ assert.equal(await page.locator('#aiHeavyWarning').isVisible(),true);
+ await page.locator('#aiModel').selectOption('medium');
+ assert.equal(await page.locator('#aiModel').inputValue(),'medium');
+ await page.locator('#aiModel').selectOption('base');
+ assert.equal(await page.locator('#aiHeavyWarning').isVisible(),false);
+ await page.getByRole('button',{name:'حفظ التوقيت VTT',exact:true}).click();
+ assert.match(await page.locator('#aiStatus').textContent(),/لا توجد توقيتات/);
+ await page.locator('#aiRun').click();
+ await page.waitForFunction(()=>document.getElementById('aiStatus').textContent.includes('اختر ملف'));
+ await page.locator('#aiSource').selectOption('file');
+ await page.locator('#aiLang').selectOption('arabic');
+ await page.getByRole('button',{name:'الملفات',exact:true}).click();
+ await page.locator('#media').waitFor({state:'visible'});
+ await page.getByRole('button',{name:'الذكاء الاصطناعي',exact:true}).click();
+ await page.locator('input[accept=".srt"]').setInputFiles({name:'test.srt',mimeType:'text/plain',buffer:Buffer.from('1\n00:00:00,000 --> 00:00:01,000\nمرحبا')});
+ await page.waitForFunction(()=>document.getElementById('aiStatus').textContent.includes('اختر مقطع فيديو'));
+ assert.deepEqual(errors,[]);
+ console.log('Browser smoke checks passed');
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

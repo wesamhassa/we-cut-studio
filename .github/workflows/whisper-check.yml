@@ -1,0 +1,16 @@
+name: Whisper checks
+on:
+  push:
+    branches: ['feature/whisper-ai']
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/whisper-check.cjs
+      - run: cp whisper-worker.js /tmp/whisper-worker.mjs && node --check /tmp/whisper-worker.mjs
+      - run: node tests/long-audio-check.cjs
