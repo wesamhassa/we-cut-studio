@@ -14,6 +14,8 @@ const assert = require('node:assert/strict');
  await page.evaluate(()=>localStorage.setItem('we-cut-ai-recovery-v1',JSON.stringify({version:1,text:'نص اختبار',rawText:'نص خام',chunks:[],complete:false})));
  await page.locator('#aiRecover').click();
  assert.equal(await page.locator('#aiText').inputValue(),'نص اختبار');
+ assert.equal(await page.locator('#aiResume').isVisible(),true);
+ const validated=await page.evaluate(()=>{const identity={hash:'test',settings:{model:'base'}};const snapshot={version:2,identity,processedSamples:16000,totalSamples:32000,text:'نص',rawText:'نص',chunks:[],warnings:[],complete:false};let rejected=false;try{aiValidateResume(snapshot,{...identity,hash:'other'},32000)}catch(e){rejected=true}return rejected&&aiValidateResume(snapshot,identity,32000)===snapshot});assert.equal(validated,true);
  await page.locator('#aiForget').click();
  assert.equal(await page.evaluate(()=>localStorage.getItem('we-cut-ai-recovery-v1')),null);
  assert.deepEqual(await page.locator('#aiModel option').evaluateAll(options=>options.map(o=>o.value)),['tiny','base','small','medium','turbo']);
