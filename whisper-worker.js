@@ -1,0 +1,3 @@
+import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2';
+env.allowLocalModels=false;
+self.onmessage=async ({data})=>{try{self.postMessage({type:'status',text:'جاري تحميل نموذج Whisper'});const transcribe=await pipeline('automatic-speech-recognition','onnx-community/whisper-tiny',{device:'wasm',dtype:'q8'});self.postMessage({type:'status',text:'جاري التفريغ الصوتي'});const result=await transcribe(data.pcm,{...(data.language?{language:data.language}:{}),task:'transcribe',return_timestamps:true,chunk_length_s:30,stride_length_s:5});self.postMessage({type:'result',text:result.text,chunks:result.chunks});}catch(e){self.postMessage({type:'error',text:String(e.message||e)})}};
