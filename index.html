@@ -116,14 +116,18 @@ const aiKeepLabel=document.createElement('label');const aiKeep=document.createEl
 // Public application key only. No privileged credentials.
 const CLOUD_URL='https://nrzeexrnnrqqudxuphnt.supabase.co';
 const CLOUD_KEY="sb_publishable_hZsBUBrVYTD4MHHbxWFHww_IXbdaYYV";
-let cloudSession=null;
+let cloudSession=null;const cloudSessionKey='wecut-cloud-session-v1';let cloudRecovery=false;
+function cloudClearSession(){cloudSession=null;try{sessionStorage.removeItem(cloudSessionKey)}catch{}}
+function cloudSetSession(data){if(!data?.access_token){cloudClearSession();return false}cloudSession={access_token:data.access_token,refresh_token:data.refresh_token,expires_at:Number(data.expires_at)||Math.floor(Date.now()/1000)+Number(data.expires_in||3600)};try{sessionStorage.setItem(cloudSessionKey,JSON.stringify(cloudSession))}catch{}return true}
+function cloudRedirect(){return location.origin+location.pathname}
+async function cloudRefreshSession(){if(!cloudSession?.access_token)throw Error('سجل الدخول أولاً');if(cloudSession.expires_at>Date.now()/1000+60)return;if(!cloudSession.refresh_token){cloudClearSession();throw Error('انتهت الجلسة؛ سجل الدخول مجدداً')}try{const data=await cloudRequest('/auth/v1/token?grant_type=refresh_token',{method:'POST',auth:false,body:{refresh_token:cloudSession.refresh_token}});if(!cloudSetSession(data))throw Error('تعذر تجديد الجلسة')}catch(e){cloudClearSession();throw e}}
 async function cloudRequest(path,{method='GET',body,auth=true,prefer}={}){
  const headers={apikey:CLOUD_KEY,'Content-Type':'application/json'};
- if(auth){if(!cloudSession?.access_token)throw Error('سجل الدخول أولاً');headers.Authorization='Bearer '+cloudSession.access_token}
+ if(auth){await cloudRefreshSession();headers.Authorization='Bearer '+cloudSession.access_token}
  if(prefer)headers.Prefer=prefer;
  const res=await fetch(CLOUD_URL+path,{method,headers,...(body===undefined?{}:{body:JSON.stringify(body)})});
  const data=await res.json().catch(()=>null);
- if(!res.ok){if(res.status===401&&auth)cloudSession=null;throw Error(res.status===401?'انتهت الجلسة؛ سجل الدخول مجدداً':'تعذر تنفيذ الطلب السحابي ('+res.status+')')}
+ if(!res.ok){if(res.status===401&&auth)cloudClearSession();throw Error(res.status===401?'انتهت الجلسة؛ سجل الدخول مجدداً':'تعذر تنفيذ الطلب السحابي ('+res.status+')')}
  return data;
 }
 function cloudValidate(s){
@@ -132,20 +136,25 @@ function cloudValidate(s){
  return s;
 }
 async function cloudAuth(email,password,signup=false){
- const data=await cloudRequest(signup?'/auth/v1/signup':'/auth/v1/token?grant_type=password',{method:'POST',auth:false,body:{email,password}});
- cloudSession=data?.access_token?data:null;
- return Boolean(cloudSession);
+ const data=await cloudRequest(signup?'/auth/v1/signup?redirect_to='+encodeURIComponent(cloudRedirect()):'/auth/v1/token?grant_type=password',{method:'POST',auth:false,body:{email,password}});
+ return cloudSetSession(data);
 }
+async function cloudSendEmail(email){await cloudRequest('/auth/v1/otp?redirect_to='+encodeURIComponent(cloudRedirect()),{method:'POST',auth:false,body:{email,create_user:true}})}
+async function cloudVerifyEmail(email,token){return cloudSetSession(await cloudRequest('/auth/v1/verify',{method:'POST',auth:false,body:{email,token,type:'email'}}))}
+async function cloudSendRecovery(email){await cloudRequest('/auth/v1/recover?redirect_to='+encodeURIComponent(cloudRedirect()),{method:'POST',auth:false,body:{email}})}
+async function cloudChangePassword(password){if(!cloudRecovery)throw Error('افتح رابط استعادة كلمة المرور أولاً');if(password.length<8)throw Error('استخدم ثمانية أحرف على الأقل');await cloudRequest('/auth/v1/user',{method:'PUT',body:{password}});cloudRecovery=false;try{sessionStorage.removeItem('wecut-recovery')}catch{}}
+async function cloudInitialize(){const p=new URLSearchParams(location.hash.slice(1));if(p.has('access_token')||p.has('error')||p.has('error_code')){history.replaceState(null,'',location.pathname+location.search);if(p.has('error')||p.has('error_code'))throw Error('الرابط غير صالح أو انتهت صلاحيته');cloudRecovery=p.get('type')==='recovery';if(cloudRecovery)try{sessionStorage.setItem('wecut-recovery','1')}catch{};cloudSetSession({access_token:p.get('access_token'),refresh_token:p.get('refresh_token'),expires_in:Number(p.get('expires_in')||3600)});}else{try{const saved=JSON.parse(sessionStorage.getItem(cloudSessionKey)||'null');if(saved?.access_token)cloudSession=saved;cloudRecovery=sessionStorage.getItem('wecut-recovery')==='1'}catch{cloudClearSession()}}if(cloudSession){await cloudRequest('/auth/v1/user');return true}return false}
 async function cloudList(){return cloudRequest('/rest/v1/wecut_transcripts?select=id,title,created_at&order=created_at.desc&limit=50')}
 async function cloudSave(title,snapshot){return cloudRequest('/rest/v1/wecut_transcripts',{method:'POST',prefer:'return=minimal',body:{title,snapshot:cloudValidate(snapshot)}})}
 async function cloudLoad(id){const rows=await cloudRequest('/rest/v1/wecut_transcripts?select=snapshot&id=eq.'+encodeURIComponent(id));if(rows?.length!==1)throw Error('النسخة غير متاحة');return cloudValidate(rows[0].snapshot)}
 async function cloudDelete(id){return cloudRequest('/rest/v1/wecut_transcripts?id=eq.'+encodeURIComponent(id),{method:'DELETE',prefer:'return=minimal'})}
-async function cloudLogout(){try{if(cloudSession)await cloudRequest('/auth/v1/logout',{method:'POST'})}finally{cloudSession=null}}
+async function cloudLogout(){try{if(cloudSession)await cloudRequest('/auth/v1/logout',{method:'POST'})}finally{cloudClearSession();cloudRecovery=false}}
 
 const cloudPanel=document.createElement('details');cloudPanel.id='aiCloud';const cloudSummary=document.createElement('summary');cloudSummary.textContent='الحفظ السحابي — Supabase';cloudPanel.append(cloudSummary);
 const cloudNotice=document.createElement('p');cloudNotice.textContent='الحفظ اختياري: يُرسل النص والتوقيتات فقط عند الضغط على الحفظ، ولا يُرسل الصوت أو الفيديو.';cloudPanel.append(cloudNotice);
 function cloudInput(id,type,placeholder){const e=document.createElement('input');e.id=id;e.type=type;e.placeholder=placeholder;e.setAttribute('aria-label',placeholder);cloudPanel.append(e);return e}
 const cloudEmail=cloudInput('cloudEmail','email','البريد الإلكتروني');cloudEmail.autocomplete='email';const cloudPassword=cloudInput('cloudPassword','password','كلمة المرور');cloudPassword.autocomplete='current-password';
+const cloudOtp=cloudInput('cloudOtp','text','رمز التحقق من البريد');cloudOtp.inputMode='numeric';cloudOtp.autocomplete='one-time-code';cloudOtp.maxLength=8;const cloudNewPassword=cloudInput('cloudNewPassword','password','كلمة المرور الجديدة');cloudNewPassword.autocomplete='new-password';
 const cloudTitle=cloudInput('cloudTitle','text','اسم النسخة');cloudTitle.maxLength=200;
 const cloudSelect=document.createElement('select');cloudSelect.id='cloudSelect';cloudSelect.setAttribute('aria-label','النسخ السحابية');cloudPanel.append(cloudSelect);
 const cloudStatus=document.createElement('p');cloudStatus.id='cloudStatus';cloudStatus.setAttribute('role','status');cloudPanel.append(cloudStatus);
@@ -154,9 +163,14 @@ function cloudButton(id,label,fn){const e=document.createElement('button');e.typ
 async function refreshCloud(){const rows=await cloudList();cloudSelect.replaceChildren();for(const row of rows){const opt=document.createElement('option');opt.value=row.id;opt.textContent=row.title+' — '+new Date(row.created_at).toLocaleString();cloudSelect.append(opt)}cloudStatus.textContent='عدد النسخ: '+rows.length}
 async function enterCloud(signup){const email=cloudEmail.value.trim(),password=cloudPassword.value;cloudPassword.value='';if(!email||!password)throw Error('أدخل البريد وكلمة المرور');const ok=await cloudAuth(email,password,signup);cloudStatus.textContent=ok?'تم تسجيل الدخول':'راجع بريدك لتأكيد الحساب ثم سجل الدخول';if(ok)await refreshCloud()}
 cloudButton('cloudLogin','تسجيل الدخول',()=>enterCloud(false));cloudButton('cloudSignup','إنشاء حساب',()=>enterCloud(true));cloudButton('cloudLogout','تسجيل الخروج',async()=>{try{await cloudLogout()}finally{cloudSelect.replaceChildren();cloudStatus.textContent='تم إنهاء الجلسة المحلية'}});
+function cloudEmailValue(){if(!cloudEmail.value.trim()||!cloudEmail.checkValidity())throw Error('أدخل بريداً إلكترونياً صحيحاً');return cloudEmail.value.trim()}
+cloudButton('cloudSendOtp','إرسال رابط الدخول أو رمز التحقق',async()=>{await cloudSendEmail(cloudEmailValue());cloudStatus.textContent='راجع بريدك للحصول على رابط الدخول أو الرمز حسب إعدادات البريد'});
+cloudButton('cloudVerifyOtp','تأكيد رمز البريد',async()=>{const token=cloudOtp.value.trim();if(!/^\d{6,8}$/.test(token))throw Error('أدخل رمز التحقق');if(!await cloudVerifyEmail(cloudEmailValue(),token))throw Error('لم تكتمل المصادقة');cloudOtp.value='';await refreshCloud();cloudStatus.textContent='تم تسجيل الدخول'});
+cloudButton('cloudRecoverPassword','نسيت كلمة المرور',async()=>{await cloudSendRecovery(cloudEmailValue());cloudStatus.textContent='راجع بريدك إذا كان الحساب مسجلاً'});
+cloudButton('cloudUpdatePassword','حفظ كلمة المرور الجديدة',async()=>{const password=cloudNewPassword.value;cloudNewPassword.value='';await cloudChangePassword(password);cloudStatus.textContent='تم تغيير كلمة المرور'});
 cloudButton('cloudSave','حفظ النص الحالي سحابياً',async()=>{const text=$('aiText').value;if(!text.trim())throw Error('لا يوجد نص للحفظ');const s={version:1,text,rawText:aiRawText||text,chunks:aiChunks,complete:true};await cloudSave(cloudTitle.value.trim()||'تفريغ صوتي',s);await refreshCloud();cloudStatus.textContent='تم حفظ النص والتوقيتات'});
 cloudButton('cloudRefresh','عرض النسخ',refreshCloud);cloudButton('cloudLoad','استعادة النسخة المختارة',async()=>{if(!cloudSelect.value)throw Error('اختر نسخة');const s=await cloudLoad(cloudSelect.value);if($('aiRun').disabled)throw Error('أوقف التفريغ أولاً');aiOrigin=null;aiRawText=s.rawText;aiChunks=s.chunks;$('aiText').value=s.text;renderSubtitleEditor();cloudStatus.textContent='تم استعادة النص والتوقيتات'});
-cloudButton('cloudDelete','حذف النسخة المختارة',async()=>{if(!cloudSelect.value)throw Error('اختر نسخة');if(!confirm('حذف هذه النسخة السحابية؟'))return;await cloudDelete(cloudSelect.value);await refreshCloud()});aiPanel.append(cloudPanel);
+cloudButton('cloudDelete','حذف النسخة المختارة',async()=>{if(!cloudSelect.value)throw Error('اختر نسخة');if(!confirm('حذف هذه النسخة السحابية؟'))return;await cloudDelete(cloudSelect.value);await refreshCloud()});aiPanel.append(cloudPanel);cloudInitialize().then(async ok=>{if(ok){cloudPanel.open=true;if(cloudRecovery){cloudStatus.textContent='أدخل كلمة المرور الجديدة';return}await refreshCloud()}}).catch(e=>{cloudPanel.open=true;cloudStatus.textContent=e.message||'تعذر استعادة الجلسة'});
 
 const aiEta=document.createElement('p');aiEta.id='aiEta';aiPanel.insertBefore(aiEta,$('aiText'));
 const aiMetrics=document.createElement('p');aiMetrics.id='aiMetrics';aiPanel.insertBefore(aiMetrics,$('aiText'));const aiWarning=document.createElement('p');aiWarning.id='aiWarning';aiWarning.setAttribute('role','status');aiPanel.insertBefore(aiWarning,$('aiText'));
