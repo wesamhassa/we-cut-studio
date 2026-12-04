@@ -11,6 +11,7 @@ const assert = require('node:assert/strict');
  assert.equal(await page.locator('#aiDevice').inputValue(),'wasm');
  assert.equal(await page.locator('#aiRetry').isChecked(),false);
  assert.equal(await page.locator('#aiKeep').isChecked(),false);
+ assert.equal(await page.locator('#aiVad').isChecked(),false);
  await page.locator('#aiCloud summary').click();
  assert.equal(await page.locator('#cloudLogin').isVisible(),true);
  await page.locator('#cloudRefresh').click();

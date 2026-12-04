@@ -1,0 +1,36 @@
+name: Arabic Pro VAD comparison
+on:
+  push:
+    branches: ['feature/arabic-pro-vad']
+    paths: ['tests/fixtures/khutba_1.mp3', 'tests/fixtures/arabic-human-sample.mp3', 'tests/fixtures/khutba_1-first30-reference.txt', 'tests/arabic-human.cjs', 'whisper-worker.js', 'index.html', '.github/workflows/arabic-human.yml']
+  workflow_dispatch:
+jobs:
+  arabic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [small, turbo]
+        vad: ['0', '1']
+    env:
+      MODEL: ${{ matrix.model }}
+      VAD: ${{ matrix.vad }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          ffmpeg -nostdin -y -i tests/fixtures/khutba_1.mp3 -t 150 -ac 1 -ar 16000 /tmp/arabic-human.wav
+      - run: |
+          python3 -m http.server 8080 --bind 127.0.0.1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/ >/dev/null && break; sleep 1; done
+          export AUDIO_FILE=/tmp/arabic-human.wav
+          node tests/arabic-human.cjs
