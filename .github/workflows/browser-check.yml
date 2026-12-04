@@ -1,7 +1,7 @@
 name: Browser checks
 on:
   push:
-    branches: ['feature/whisper-ai']
+    branches: ['feature/whisper-ai', 'feature/email-auth', 'main']
   pull_request:
 jobs:
   browser:
@@ -20,4 +20,5 @@ jobs:
           trap 'kill "$server"' EXIT
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/ >/dev/null && break; sleep 1; done
           node tests/browser-check.cjs
+          node tests/email-auth.cjs
           node tests/subtitle-export.cjs

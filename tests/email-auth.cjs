@@ -1,0 +1,33 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{const browser=await chromium.launch();try{
+const page=await browser.newPage();const requests=[];const errors=[];page.on('pageerror',e=>errors.push(e.message));
+await page.route('https://nrzeexrnnrqqudxuphnt.supabase.co/**',async route=>{
+const req=route.request(),url=new URL(req.url()),path=url.pathname;const body=req.postDataJSON();requests.push({path,grant:url.searchParams.get('grant_type'),body,auth:req.headers().authorization});
+let response={};if(path.endsWith('/token')||path.endsWith('/verify'))response={access_token:'mock-access',refresh_token:'mock-refresh',expires_in:3600};else if(path.startsWith('/rest/'))response=[];else if(path.endsWith('/user'))response={id:'mock-user'};
+await route.fulfill({status:200,json:response,headers:{'access-control-allow-origin':'*'}});
+});
+await page.goto('http://127.0.0.1:8080/');
+await page.getByRole('button',{name:'الذكاء الاصطناعي',exact:true}).click();
+await page.locator('#aiCloud summary').click();
+await page.locator('#cloudEmail').fill('test@example.invalid');
+await page.locator('#cloudSendOtp').click();
+await page.waitForFunction(()=>document.getElementById('cloudStatus').textContent.includes('راجع بريدك'));
+assert.ok(requests.some(r=>r.path==='/auth/v1/otp'&&r.body.email==='test@example.invalid'));
+await page.locator('#cloudOtp').fill('123456');
+await page.locator('#cloudVerifyOtp').click();
+await page.waitForFunction(()=>document.getElementById('cloudStatus').textContent==='تم تسجيل الدخول');
+assert.ok(requests.some(r=>r.path==='/auth/v1/verify'&&r.body.token==='123456'));
+assert.ok(requests.some(r=>r.path.startsWith('/rest/')&&r.auth==='Bearer mock-access'));
+await page.evaluate(()=>{const key='wecut-cloud-session-v1';const s=JSON.parse(sessionStorage.getItem(key));s.expires_at=1;sessionStorage.setItem(key,JSON.stringify(s))});
+await page.reload();
+await page.waitForFunction(()=>document.getElementById('cloudStatus').textContent.includes('عدد النسخ'));
+assert.ok(requests.some(r=>r.grant==='refresh_token'&&r.body.refresh_token==='mock-refresh'));
+await page.getByRole('button',{name:'الذكاء الاصطناعي',exact:true}).click();
+await page.locator('#cloudLogout').click();
+await page.waitForFunction(()=>!sessionStorage.getItem('wecut-cloud-session-v1'));
+await page.locator('#cloudEmail').fill('test@example.invalid');await page.locator('#cloudRecoverPassword').click();
+await page.waitForFunction(()=>document.getElementById('cloudStatus').textContent.includes('راجع بريدك'));
+assert.ok(requests.some(r=>r.path==='/auth/v1/recover'));
+assert.deepEqual(errors,[]);console.log('Mocked email authentication, refresh, logout and recovery passed');
+}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
