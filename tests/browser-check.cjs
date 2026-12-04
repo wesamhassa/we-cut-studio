@@ -8,6 +8,8 @@ const assert = require('node:assert/strict');
  await page.goto('http://127.0.0.1:8080');
  await page.getByRole('button',{name:'الذكاء الاصطناعي',exact:true}).click();
  await page.locator('#aiRun').waitFor({state:'visible'});
+ assert.equal(await page.locator('#aiDevice').inputValue(),'wasm');
+ assert.equal(await page.locator('#aiRetry').isChecked(),false);
  assert.deepEqual(await page.locator('#aiModel option').evaluateAll(options=>options.map(o=>o.value)),['tiny','base','small','medium']);
  assert.equal(await page.locator('#aiModel').inputValue(),'base');
  await page.locator('#aiModel').selectOption('medium');
