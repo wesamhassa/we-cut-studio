@@ -2,6 +2,8 @@ import os, tempfile, secrets, threading
 from fastapi import FastAPI, Request, HTTPException
 from faster_whisper import WhisperModel
 app = FastAPI()
+from fastapi.middleware.cors import CORSMiddleware
+app.add_middleware(CORSMiddleware, allow_origins=['https://we-cut-studio.vercel.app','https://wesamhassa.github.io'], allow_methods=['POST','GET'], allow_headers=['Authorization','Content-Type'])
 lock = threading.Lock()
 model = None
 @app.get("/health")
