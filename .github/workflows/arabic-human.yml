@@ -12,8 +12,10 @@ jobs:
       fail-fast: false
       matrix:
         model: [tiny, base, small, medium]
+        enhance: ['0', '1']
     env:
       MODEL: ${{ matrix.model }}
+      ENHANCE: ${{ matrix.enhance }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
