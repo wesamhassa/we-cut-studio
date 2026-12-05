@@ -1,0 +1,4 @@
+camel-tools==1.6.0
+PyArabic==0.6.15
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
